@@ -2,6 +2,7 @@ package nyc.arash.homescreen.apps
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import java.util.Locale
@@ -13,6 +14,8 @@ data class TvApp(
     val icon: Drawable,       // fallback square icon
     val launchIntent: Intent,
     val isUtility: Boolean = AppRepository.isUtility(id),
+    /** User-installed apps only. Fire OS system packages are never offered for uninstall. */
+    val removable: Boolean = false,
 ) {
     val hasBanner: Boolean get() = banner != null
 }
@@ -47,6 +50,7 @@ class AppRepository(private val context: Context) {
                     banner = banner,
                     icon = icon,
                     launchIntent = launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+                    removable = isUserInstalled(appInfo.flags),
                 )
             }
         }
@@ -58,6 +62,10 @@ class AppRepository(private val context: Context) {
         return result.sortedWith(compareByDescending<TvApp> { it.hasBanner }.thenBy { it.name.lowercase(Locale.ROOT) })
     }
     companion object {
+        /** True only for apps the user installed: neither shipped in nor updated over the system image. */
+        fun isUserInstalled(flags: Int): Boolean =
+            flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+
         /** Utilities remain available under All Apps instead of taking streaming shelf positions. */
         fun isUtility(packageName: String): Boolean {
             val id = packageName.lowercase(Locale.ROOT)

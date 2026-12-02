@@ -1,5 +1,7 @@
 package nyc.arash.homescreen
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.content.SharedPreferences
 import android.widget.Toast
@@ -71,9 +73,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             HomeScreenTheme {
                 NavigationSoundProvider {
-                    HomeScreen(apps = apps, resumeGeneration = resumeGeneration, updateVersion = readyUpdate?.first?.versionName, updateInstalling = installingUpdate, onInstallUpdate = ::installReadyUpdate, onLaunchApp = { app -> runCatching { startActivity(app.launchIntent) } })
+                    HomeScreen(apps = apps, resumeGeneration = resumeGeneration, updateVersion = readyUpdate?.first?.versionName, updateInstalling = installingUpdate, onInstallUpdate = ::installReadyUpdate, onLaunchApp = { app -> runCatching { startActivity(app.launchIntent) } }, onUninstallApp = ::uninstall)
                 }
             }
+        }
+    }
+
+    private fun uninstall(app: TvApp) {
+        if (!app.removable) return
+        // Android shows its confirmation; the app list reloads in onResume when the dialog closes.
+        val intent = Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.id, null))
+        if (runCatching { startActivity(intent) }.isFailure) {
+            Toast.makeText(this, "Could not open uninstall for ${app.name}.", Toast.LENGTH_LONG).show()
         }
     }
 
