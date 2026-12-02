@@ -47,7 +47,7 @@ import java.time.ZoneId
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: String? = null, updateInstalling: Boolean = false, onInstallUpdate: () -> Unit = {}, onLaunchApp: (TvApp) -> Unit) {
+fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: String? = null, updateInstalling: Boolean = false, onInstallUpdate: () -> Unit = {}, onUninstallApp: (TvApp) -> Unit = {}, onLaunchApp: (TvApp) -> Unit) {
     val weather = rememberWeather(resumeGeneration)
     var settingsOpen by remember { mutableStateOf(false) }
     var forecastOpen by remember { mutableStateOf(false) }
@@ -235,6 +235,7 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
                 onAddFavorite = { addFavorite(app) },
                 onRemoveFromHome = { removeFromHome(app) },
                 onShowOnHome = { saveHidden(hiddenIds - app.id) },
+                onUninstall = { onUninstallApp(app) },
                 onDismiss = { arranging = null },
             )
         }
@@ -291,6 +292,7 @@ private fun ArrangeDialog(
     onAddFavorite: () -> Unit,
     onRemoveFromHome: () -> Unit,
     onShowOnHome: () -> Unit,
+    onUninstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val firstAction = remember { FocusRequester() }
@@ -326,6 +328,9 @@ private fun ArrangeDialog(
             }
             if (onHome) {
                 NavChip("Remove from Home", onClick = { onRemoveFromHome(); onDismiss() }, modifier = Modifier.fillMaxWidth())
+            }
+            if (app.removable) {
+                NavChip("Uninstall from TV…", onClick = { onDismiss(); onUninstall() }, modifier = Modifier.fillMaxWidth())
             }
             NavChip("Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }

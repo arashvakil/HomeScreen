@@ -66,4 +66,10 @@ class LauncherLayoutTest {
         assertEquals(null, LauncherLayout.focusAfterRemoval(listOf("plex"), "plex"))
         assertEquals(null, LauncherLayout.focusAfterRemoval(visible, "missing"))
     }
+
+    @Test fun onlyUserInstalledAppsCanBeUninstalled() {
+        assertTrue(AppRepository.isUserInstalled(0))
+        assertFalse(AppRepository.isUserInstalled(android.content.pm.ApplicationInfo.FLAG_SYSTEM))
+        assertFalse(AppRepository.isUserInstalled(android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))
+    }
 }

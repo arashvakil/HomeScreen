@@ -16,6 +16,8 @@ autoplay previews, or promoted content in the launcher.
 - Favorites you can reorder and save. Highlight an app and press **Menu** or hold **OK**.
 - **Remove from Home** in the same menu hides an app from every Home shelf. It stays installed
   and appears faded in All Apps, where **Show on Home** brings it back. Hidden apps stay local to each TV.
+- **Uninstall from TV…** in the same menu deletes an app you installed, through Android's own
+  confirmation. Fire OS system apps are never offered for uninstall; remove those from Home instead.
 - Stable focus borders with no pulsing or zoom animation.
 - Current weather for a city you choose, with saved Fahrenheit or Celsius units.
 - A soft beep when D-pad navigation moves focus, using the TV’s system sound volume.
