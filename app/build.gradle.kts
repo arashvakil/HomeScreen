@@ -29,8 +29,8 @@ android {
         applicationId = if (personalLauncher) "nyc.arash.homescreen.studio" else "nyc.arash.homescreen"
         minSdk = 22
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
         buildConfigField("boolean", "AUTO_UPDATE_ENABLED", "true")
         buildConfigField("String", "FAVORITES_SYNC_URL", "\"$favoritesSyncUrl\"")
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")

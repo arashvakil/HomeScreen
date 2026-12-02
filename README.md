@@ -14,6 +14,8 @@ autoplay previews, or promoted content in the launcher.
 
 - A clean six-column app grid, Home and All Apps views, clock, and Settings shortcut.
 - Favorites you can reorder and save. Highlight an app and press **Menu** or hold **OK**.
+- **Remove from Home** in the same menu hides an app from every Home shelf. It stays installed
+  and appears faded in All Apps, where **Show on Home** brings it back. Hidden apps stay local to each TV.
 - Stable focus borders with no pulsing or zoom animation.
 - Current weather for a city you choose, with saved Fahrenheit or Celsius units.
 - A soft beep when D-pad navigation moves focus, using the TV’s system sound volume.
