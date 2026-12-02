@@ -40,4 +40,30 @@ class LauncherLayoutTest {
         (LauncherLayout.DEFAULT_FAVORITES + listOf("tv.twitch.android.app", "com.amazon.avod", "com.amazon.bueller.music"))
             .forEach { assertFalse(it, AppRepository.isUtility(it)) }
     }
+
+    @Test fun removingFromHomeDropsTheFavoriteAndHidesTheApp() {
+        val (favorites, hidden) = LauncherLayout.removeFromHome(listOf("plex", "spotify", "mlb"), setOf("old"), "spotify")
+        assertEquals(listOf("plex", "mlb"), favorites)
+        assertEquals(setOf("old", "spotify"), hidden)
+    }
+
+    @Test fun removingANonFavoriteOnlyHidesIt() {
+        val (favorites, hidden) = LauncherLayout.removeFromHome(listOf("plex"), emptySet(), "twitch")
+        assertEquals(listOf("plex"), favorites)
+        assertEquals(setOf("twitch"), hidden)
+    }
+
+    @Test fun favoritingAHiddenAppShowsItOnHomeAgain() {
+        val (favorites, hidden) = LauncherLayout.addFavorite(listOf("plex"), setOf("twitch", "old"), "twitch")
+        assertEquals(listOf("plex", "twitch"), favorites)
+        assertEquals(setOf("old"), hidden)
+    }
+
+    @Test fun focusMovesToTheNextTileThenThePreviousAfterRemoval() {
+        val visible = listOf("plex", "spotify", "mlb")
+        assertEquals("mlb", LauncherLayout.focusAfterRemoval(visible, "spotify"))
+        assertEquals("spotify", LauncherLayout.focusAfterRemoval(visible, "mlb"))
+        assertEquals(null, LauncherLayout.focusAfterRemoval(listOf("plex"), "plex"))
+        assertEquals(null, LauncherLayout.focusAfterRemoval(visible, "missing"))
+    }
 }

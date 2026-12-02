@@ -22,6 +22,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.text.font.FontWeight
@@ -59,9 +60,15 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
     val firstTile = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
     var focusRequest by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val layout = remember { LauncherLayout(context) }
+    var hiddenIds by remember { mutableStateOf(layout.hiddenIds()) }
+    // Home tile to focus once the tile that had focus is removed; null when nothing is pending.
+    var followFocusId by remember { mutableStateOf<String?>(null) }
+    val followFocus = remember { FocusRequester() }
     val favorites = favoriteIds.mapNotNull { id -> apps.find { it.id == id } }
     val watchOrder = listOf("tv.twitch.android.viewer", "com.netflix.ninja", "com.amazon.avod", "com.disney.disneyplus", "com.apple.atve.amazon.appletv", "org.jellyfin.androidtv")
-    val more = apps.filter { !it.isUtility && it.id !in favoriteIds }.sortedBy {
+    val more = apps.filter { !it.isUtility && it.id !in favoriteIds && it.id !in hiddenIds }.sortedBy {
         watchOrder.indexOf(it.id).let { rank -> if (rank < 0) Int.MAX_VALUE else rank }
     }
     val now = currentTime()
@@ -79,6 +86,21 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
         "${if (weather.failed) "Update unavailable · " else ""}Open-Meteo · as of $observed"
     } ?: "Weather by Open-Meteo"
     fun save(ids: List<String>) { sync.saveFavorites(ids, favoriteIds) }
+    fun saveHidden(ids: Set<String>) { hiddenIds = ids; layout.saveHidden(ids) }
+    fun removeFromHome(app: TvApp) {
+        if (!allApps) followFocusId = LauncherLayout.focusAfterRemoval((favorites + more).map { it.id }, app.id)
+        val (nextFavorites, nextHidden) = LauncherLayout.removeFromHome(favoriteIds, hiddenIds, app.id)
+        if (nextFavorites != favoriteIds) save(nextFavorites)
+        saveHidden(nextHidden)
+    }
+    fun addFavorite(app: TvApp) {
+        val (nextFavorites, nextHidden) = LauncherLayout.addFavorite(favoriteIds, hiddenIds, app.id)
+        save(nextFavorites)
+        saveHidden(nextHidden)
+    }
+    fun tileModifier(app: TvApp, first: Boolean): Modifier =
+        (if (first) Modifier.focusRequester(firstTile) else Modifier)
+            .then(if (app.id == followFocusId) Modifier.focusRequester(followFocus) else Modifier)
 
     LaunchedEffect(apps.isNotEmpty(), allApps, focusRequest, resumeGeneration) {
         if (apps.isNotEmpty()) {
@@ -90,6 +112,15 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
             inputMode.requestInputMode(InputMode.Keyboard)
             firstTile.requestFocus()
         }
+    }
+    LaunchedEffect(followFocusId, arranging) {
+        // Wait for the dialog to close and the grid to drop the removed tile, then move focus next door.
+        if (followFocusId == null || arranging != null) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        inputMode.requestInputMode(InputMode.Keyboard)
+        if (runCatching { followFocus.requestFocus() }.isFailure) runCatching { firstTile.requestFocus() }
+        followFocusId = null
     }
     BackHandler {
         if (arranging != null) arranging = null
@@ -150,15 +181,20 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
                 modifier = Modifier.weight(1f),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionHeading(if (allApps) "App Library" else "Favorites", if (allApps) "${apps.size} apps" else "Hold OK or tap ☰ to arrange")
+                    val hiddenCount = apps.count { it.id in hiddenIds }
+                    SectionHeading(
+                        if (allApps) "App Library" else "Favorites",
+                        if (!allApps) "Hold OK or tap ☰ to arrange or remove"
+                        else if (hiddenCount > 0) "${apps.size} apps · $hiddenCount hidden from Home" else "${apps.size} apps",
+                    )
                 }
                 if (allApps) {
                     itemsIndexed(apps, key = { _, app -> app.id }) { index, app ->
-                        AppTile(app, { onLaunchApp(app) }, { arranging = app }, if (index == 0) Modifier.focusRequester(firstTile) else Modifier)
+                        AppTile(app, { onLaunchApp(app) }, { arranging = app }, tileModifier(app, index == 0), dimmed = app.id in hiddenIds)
                     }
                 } else {
                     itemsIndexed(favorites, key = { _, app -> "favorite:${app.id}" }) { index, app ->
-                        AppTile(app, { onLaunchApp(app) }, { arranging = app }, if (index == 0) Modifier.focusRequester(firstTile) else Modifier)
+                        AppTile(app, { onLaunchApp(app) }, { arranging = app }, tileModifier(app, index == 0))
                     }
                     if (apps.isEmpty()) {
                         items(6) {
@@ -177,13 +213,13 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column { Spacer(Modifier.height(8.dp)); SectionHeading("More to watch", "") }
                         }
-                        items(more, key = { "more:${it.id}" }) { app -> AppTile(app, { onLaunchApp(app) }, { arranging = app }) }
+                        items(more, key = { "more:${it.id}" }) { app -> AppTile(app, { onLaunchApp(app) }, { arranging = app }, tileModifier(app, first = false)) }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Your apps. Nothing extra.", color = Color(0xFF7486A3), fontSize = 10.sp)
-                Text("← ↑ ↓ →  Navigate     OK  Open     ☰  Arrange", color = Color(0xFF7486A3), fontSize = 10.sp)
+                Text("← ↑ ↓ →  Navigate     OK  Open     ☰  Arrange or remove", color = Color(0xFF7486A3), fontSize = 10.sp)
             }
         }
         if (forecastOpen) WeatherForecastDialog(weather, onSettings = { forecastOpen = false; settingsOpen = true }, onDismiss = { forecastOpen = false })
@@ -193,7 +229,14 @@ fun HomeScreen(apps: List<TvApp>, resumeGeneration: Int = 0, updateVersion: Stri
         }, onDismiss = { settingsOpen = false })
         if (syncOpen) FavoriteSyncDialog(sync, onDismiss = { syncOpen = false; settingsOpen = true })
         arranging?.let { app ->
-            ArrangeDialog(app, favoriteIds, onSave = ::save, onDismiss = { arranging = null })
+            ArrangeDialog(
+                app, favoriteIds, hidden = app.id in hiddenIds,
+                onSave = ::save,
+                onAddFavorite = { addFavorite(app) },
+                onRemoveFromHome = { removeFromHome(app) },
+                onShowOnHome = { saveHidden(hiddenIds - app.id) },
+                onDismiss = { arranging = null },
+            )
         }
     }
 }
@@ -240,9 +283,20 @@ private fun SettingsButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ArrangeDialog(app: TvApp, favorites: List<String>, onSave: (List<String>) -> Unit, onDismiss: () -> Unit) {
+private fun ArrangeDialog(
+    app: TvApp,
+    favorites: List<String>,
+    hidden: Boolean,
+    onSave: (List<String>) -> Unit,
+    onAddFavorite: () -> Unit,
+    onRemoveFromHome: () -> Unit,
+    onShowOnHome: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val firstAction = remember { FocusRequester() }
     val index = favorites.indexOf(app.id)
+    // Utilities never appear on Home unless favorited, so "remove" only applies to favorites there.
+    val onHome = index >= 0 || (!hidden && !app.isUtility)
     LaunchedEffect(app.id) { firstAction.requestFocus() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -251,14 +305,27 @@ private fun ArrangeDialog(app: TvApp, favorites: List<String>, onSave: (List<Str
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(app.name, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Medium)
-            Text(if (index >= 0) "Favorite ${index + 1} of ${favorites.size}" else "Add this app to your first row.", color = Color(0xFFA6B6D0), fontSize = 12.sp)
+            Text(
+                when {
+                    index >= 0 -> "Favorite ${index + 1} of ${favorites.size}"
+                    hidden -> "Hidden from Home. Still installed and in All Apps."
+                    else -> "Add this app to your first row."
+                },
+                color = Color(0xFFA6B6D0), fontSize = 12.sp,
+            )
             Spacer(Modifier.height(8.dp))
             if (index >= 0) {
                 NavChip("Move earlier", onClick = { onSave(LauncherLayout.moveFavorite(favorites, index, index - 1)) }, modifier = Modifier.fillMaxWidth().focusRequester(firstAction))
                 NavChip("Move later", onClick = { onSave(LauncherLayout.moveFavorite(favorites, index, index + 1)) }, modifier = Modifier.fillMaxWidth())
                 NavChip("Remove from favorites", onClick = { onSave(favorites.filterNot { it == app.id }); onDismiss() }, modifier = Modifier.fillMaxWidth())
+            } else if (hidden) {
+                NavChip("Show on Home", onClick = { onShowOnHome(); onDismiss() }, modifier = Modifier.fillMaxWidth().focusRequester(firstAction))
+                NavChip("Add to favorites", onClick = { onAddFavorite(); onDismiss() }, modifier = Modifier.fillMaxWidth())
             } else {
-                NavChip("Add to favorites", onClick = { onSave(favorites + app.id); onDismiss() }, modifier = Modifier.fillMaxWidth().focusRequester(firstAction))
+                NavChip("Add to favorites", onClick = { onAddFavorite(); onDismiss() }, modifier = Modifier.fillMaxWidth().focusRequester(firstAction))
+            }
+            if (onHome) {
+                NavChip("Remove from Home", onClick = { onRemoveFromHome(); onDismiss() }, modifier = Modifier.fillMaxWidth())
             }
             NavChip("Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
